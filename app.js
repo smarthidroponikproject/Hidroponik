@@ -821,10 +821,34 @@ function handleMessage(receivedTopic, raw) {
   }
 
   if (receivedTopic === topic("ack")) {
+    const ackMessage = String(data.message || data.error || "");
+    const ackText = ackMessage.toLowerCase();
+    const isCalibrationAck =
+      ackText.includes("kalibrasi") ||
+      ackText.includes("calibration") ||
+      ackText.includes("sensor calibration");
+
     if (data.ok === false) {
-      toast("ESP32 menolak konfigurasi: " + (data.error || "Periksa nilai."));
+      console.warn("ACK ESP32 gagal:", ackMessage || "Periksa konfigurasi.");
+      if (isCalibrationAck) {
+        setCalibrationDeliveryStatus(
+          "error",
+          "Kalibrasi gagal diterapkan: " + (ackMessage || "Periksa nilai.")
+        );
+      }
+      toast("ESP32 menolak konfigurasi: " + (ackMessage || "Periksa nilai."));
     } else if (data.ok === true && data.message) {
       console.info("ACK ESP32:", data.message);
+
+      // ACK kalibrasi dari ESP32 harus memperbarui badge status,
+      // bukan hanya dicatat di Console.
+      if (isCalibrationAck) {
+        setCalibrationDeliveryStatus(
+          "success",
+          "Berhasil diterapkan dan disimpan di ESP32"
+        );
+      }
+
       toast(data.message);
     }
   }
@@ -1212,6 +1236,29 @@ const calibrationResults = {
   ds18b20: null
 };
 
+const CAL_STATUS_KEY = "hydroponic_calibration_delivery_status_v1";
+let calibrationDeliveryStatus = readStorage(CAL_STATUS_KEY, {
+  state: "idle",
+  message: ""
+});
+
+function setCalibrationDeliveryStatus(state, message) {
+  calibrationDeliveryStatus = {
+    state,
+    message,
+    updated_at: Date.now()
+  };
+  saveLocal(CAL_STATUS_KEY, calibrationDeliveryStatus);
+
+  const statusEl = $("calibrationStatus");
+  if (!statusEl) return;
+
+  statusEl.textContent = message;
+  statusEl.classList.toggle("ready", state === "ready" || state === "success");
+  statusEl.classList.toggle("error", state === "error");
+  statusEl.classList.toggle("pending", state === "pending");
+}
+
 function getNumber(id) {
   const element = $(id);
 
@@ -1354,8 +1401,14 @@ function updateCalibrationSummary() {
         </div>
     `;
 
-  $("calibrationStatus").textContent = "Hasil siap dikirim";
-  $("calibrationStatus").classList.add("ready");
+  if (calibrationDeliveryStatus.state === "success") {
+    setCalibrationDeliveryStatus(
+      "success",
+      calibrationDeliveryStatus.message || "Kalibrasi berhasil diterapkan dan disimpan di ESP32"
+    );
+  } else {
+    setCalibrationDeliveryStatus("ready", "Hasil siap dikirim");
+  }
 }
 
 function initializeSensorCalibration() {
@@ -1616,10 +1669,12 @@ function initializeSensorCalibration() {
         if (publish("config", payload, false)) {
           saveLocal(CAL_KEY, payload);
 
-          $("calibrationStatus").textContent =
-            "Terkirim - menunggu ACK";
+          setCalibrationDeliveryStatus(
+            "pending",
+            "Terkirim - menunggu konfirmasi ESP32"
+          );
 
-          toast("Kalibrasi sensor dikirim ke ESP32.");
+          toast("Kalibrasi sensor dikirim ke ESP32. Menunggu ACK.");
         }
 
       } catch (error) {
@@ -2784,5 +2839,3 @@ initializeApplication();
 /* =====================================================
    END OF APPLICATION
 ===================================================== */
-
-
