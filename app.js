@@ -1535,35 +1535,24 @@ function initializeSensorCalibration() {
         const ref3 = getNumber("phRef3");
 
         if (
-          raw1 === null ||
-          raw2 === null ||
-          ref1 === null ||
-          ref2 === null
+          raw1 === null || raw2 === null || raw3 === null ||
+          ref1 === null || ref2 === null || ref3 === null
         ) {
-          throw new Error("Titik pH 4 dan pH 7 wajib diisi.");
+          throw new Error("Lengkapi tegangan dan nilai referensi untuk ketiga titik pH.");
         }
 
+        // raw = tegangan sensor (Volt), ref = nilai pH buffer.
         const points = [
           { raw: raw1, ref: ref1 },
-          { raw: raw2, ref: ref2 }
+          { raw: raw2, ref: ref2 },
+          { raw: raw3, ref: ref3 }
         ];
 
-        if (raw3 !== null || ref3 !== null) {
-          if (raw3 === null || ref3 === null) {
-            throw new Error("Lengkapi kedua nilai titik ketiga.");
-          }
-
-          points.push({
-            raw: raw3,
-            ref: ref3
-          });
-        }
-
         if (points.some(p =>
-          p.raw < 0 || p.raw > 14 ||
+          p.raw < 0 || p.raw > 3.3 ||
           p.ref < 0 || p.ref > 14
         )) {
-          throw new Error("Nilai pH harus antara 0 dan 14.");
+          throw new Error("Tegangan harus 0–3,3 V dan referensi pH harus 0–14.");
         }
 
         const result = linearRegression(points);
@@ -1571,7 +1560,7 @@ function initializeSensorCalibration() {
         calibrationResults.ph = result;
 
         $("phResult").innerHTML = `
-                    <span>Hasil kalibrasi pH (${points.length} titik)</span>
+                    <span>Hasil regresi pH (${points.length} titik; input tegangan/V)</span>
                     <b>
                         Slope: ${formatNumber(result.slope)}<br>
                         Offset: ${formatNumber(result.offset)}<br>
